@@ -99,6 +99,7 @@
       display:flex; align-items:center; gap:14px;
       background:var(--accent); color:#fff;
       border-radius:var(--radius); padding:18px; margin:6px 0 4px;
+      min-height:125px;                                  /* same height on every guide, even if the subtitle wraps */
     }
     .ptitle-badge{
       flex:none; width:56px; height:56px; border-radius:14px;
@@ -106,8 +107,12 @@
       display:flex; align-items:center; justify-content:center;
       font-size:32px; font-weight:700;
     }
-    .ptitle-text{ flex:1; min-width:0; }
-    .ptitle h1{ margin:0; font-size:24px; font-weight:700; letter-spacing:.5px; }
+    .ptitle-text{ flex:1; min-width:0; container-type:inline-size; }  /* lets the title size itself to this space */
+    .ptitle h1{
+      margin:0; font-weight:700; letter-spacing:.5px;
+      white-space:nowrap;                                /* title always on one line */
+      font-size:min(24px, 7.3cqi);                       /* shrink on narrow phones so the longest title still fits */
+    }
     .ptitle .lead{ margin:5px 0 0; font-size:15px; opacity:.92; }
 
     /* ---- content blocks (letter pages) ---- */
