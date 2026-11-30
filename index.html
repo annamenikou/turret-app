@@ -143,6 +143,26 @@
       border:0; border-radius:12px; padding:15px;        /* no border; big touch target */
       cursor:pointer;                                    /* hand cursor on desktop */
     }
+
+    /* ---- install prompt ---- */
+    .install{
+      margin:16px 0; padding:14px 16px;                  /* space around and inside the card */
+      background:var(--surface);                         /* white card */
+      border:2px solid var(--navy); border-radius:var(--radius);  /* navy outline, standard rounding */
+      display:flex; flex-direction:column; gap:12px;     /* text above buttons, with a gap */
+    }
+    .install[hidden], .install-btn[hidden]{ display:none; }  /* make sure "hidden" really hides them */
+    .install-text{ display:flex; flex-direction:column; gap:4px; font-size:16px; }  /* title above message */
+    .install-text strong{ font-size:18px; }               /* card title slightly bigger */
+    .share-icon{ width:18px; height:18px; vertical-align:-3px; }  /* iPhone Share icon sits in line with text */
+    .install-actions{ display:flex; gap:10px; }          /* buttons side by side */
+    .install-btn, .install-later{
+      flex:1; padding:13px; border-radius:12px;          /* equal width, big touch targets */
+      font:inherit; font-size:16px; font-weight:700;     /* Jura, bold */
+      cursor:pointer;                                    /* hand cursor on desktop */
+    }
+    .install-btn{ background:var(--navy); color:#fff; border:0; }  /* main button: solid navy */
+    .install-later{ background:transparent; color:var(--navy); border:2px solid var(--line); }  /* secondary: outlined */
   </style>
 </head>
 <body>
@@ -185,6 +205,18 @@
       </a>
     </nav>
 
+    <!-- Install prompt: hidden until the script decides this device should see it -->
+    <section class="install" id="install" hidden aria-label="Install the app">
+      <div class="install-text">
+        <strong>Get the Turret app</strong>                                                    <!-- card title -->
+        <span id="install-msg">Install it on your phone for quick access, even with no signal.</span>  <!-- message; the script swaps it for iPhone steps -->
+      </div>
+      <div class="install-actions">
+        <button class="install-btn" id="install-btn" hidden>Install</button>                  <!-- only shown where the browser supports it -->
+        <button class="install-later" id="install-later">Not now</button>                     <!-- hides the card for 14 days -->
+      </div>
+    </section>
+
   </div>
 
   <!-- First-launch safety notice (shown once per phone) -->
@@ -210,6 +242,58 @@
   okButton.addEventListener('click', () => {                       // when "I understand" is tapped
     try { localStorage.setItem('turretNotice', 'v1'); } catch (e) {} // remember it on this phone
     notice.classList.remove('show');                               // hide the notice
+  });
+
+  // ---- install prompt ----
+  const installBox = document.getElementById('install');            // the whole card
+  const installBtn = document.getElementById('install-btn');        // "Install" button
+  const laterBtn = document.getElementById('install-later');        // "Not now" button
+  const installMsg = document.getElementById('install-msg');        // the message line
+  let installEvent = null;                                          // will hold the browser's install offer (Android/Chrome)
+
+  const isInstalled =                                               // is the app already open as an installed app?
+    window.matchMedia('(display-mode: standalone)').matches ||      // Android, desktop, newer iPhones
+    window.navigator.standalone === true;                           // older iPhones
+  const isIOS =                                                     // is this an iPhone or iPad?
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||                 // iPhones and older iPads
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // newer iPads pretend to be Macs
+  let snoozed = false;                                              // has the user tapped "Not now" recently?
+  try { snoozed = Date.now() < Number(localStorage.getItem('turretInstallSnooze') || 0); }
+  catch (e) {}                                                      // storage blocked: just treat as not snoozed
+
+  if (!isInstalled && !snoozed && isIOS) {                          // iPhone/iPad, not installed, not snoozed
+    installMsg.innerHTML =                                          // replace the message with the two steps
+      'Tap <svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
+      '<path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8"/></svg> <strong>Share</strong>, ' +  // the Share icon drawn in
+      'then <strong>Add to Home Screen</strong>.';
+    installBox.hidden = false;                                      // show the card
+  }
+
+  window.addEventListener('beforeinstallprompt', event => {         // Android/Chrome: the browser says "this app can be installed"
+    event.preventDefault();                                         // stop the browser's own small banner
+    installEvent = event;                                           // keep the offer so our button can use it
+    if (!isInstalled && !snoozed) {                                 // only if not installed or snoozed
+      installBtn.hidden = false;                                    // show the Install button
+      installBox.hidden = false;                                    // show the card
+    }
+  });
+
+  installBtn.addEventListener('click', async () => {                // when Install is tapped
+    if (!installEvent) return;                                      // nothing to do if there's no offer
+    installEvent.prompt();                                          // open the phone's own install pop-up
+    await installEvent.userChoice;                                  // wait until they choose Install or Cancel
+    installEvent = null;                                            // an offer can only be used once
+    installBox.hidden = true;                                       // hide the card either way
+  });
+
+  laterBtn.addEventListener('click', () => {                        // when "Not now" is tapped
+    try { localStorage.setItem('turretInstallSnooze', Date.now() + 14 * 24 * 60 * 60 * 1000); } // remember: hide for 14 days
+    catch (e) {}
+    installBox.hidden = true;                                       // hide the card now
+  });
+
+  window.addEventListener('appinstalled', () => {                   // when the install finishes
+    installBox.hidden = true;                                       // hide the card for good
   });
 
   if ('serviceWorker' in navigator) {             // only on browsers that support service workers
